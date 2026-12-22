@@ -10,6 +10,10 @@ class TwitchUser(models.Model):
         ordering = ["id"]
 
 class StreamerPreference(models.Model):
+    class PreferenceChoice(models.TextChoices):
+        LIKE = "like", "like"
+        DISLIKE = "dislike", "dislike"
+
     user = models.ForeignKey(
         TwitchUser,
         on_delete=models.CASCADE,
@@ -19,10 +23,17 @@ class StreamerPreference(models.Model):
     streamer_name = models.CharField(max_length=100)
     preference = models.CharField(
         max_length=7,
+        choices=PreferenceChoice.choices,
     )
 
     class Meta:
         db_table = "streamer_preferences"
+        constraints = [
+            models.UniqueConstraint(
+                fields=["user", "streamer_name"],
+                name="unique_user_streamer",
+            )
+        ]
 
 class UserPlaylist(models.Model):
     user = models.ForeignKey(
