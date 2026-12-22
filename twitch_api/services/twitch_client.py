@@ -8,7 +8,7 @@ token_manager = TwitchTokenManager()
 class TwitchAPIError(Exception):
     """Comunication error or invalid answer when consulting Twitch."""
 
-def get_twitch_streamer_info(username: str):
+def request_twitch_users(username: str, *, force_refresh: bool = False):
     token = token_manager.get_token()
     response = requests.get(
         HELIX_USERS_URL,
@@ -19,6 +19,13 @@ def get_twitch_streamer_info(username: str):
         },
         timeout=10
     )
+    return response
+
+def get_twitch_streamer_info(username: str):
+    response = request_twitch_users(username)
+    if response.status_code == 401:
+        response = request_twitch_users(username, force_refresh=True)
+
     response.raise_for_status()
     return response.json()
 

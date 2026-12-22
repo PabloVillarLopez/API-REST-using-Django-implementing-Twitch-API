@@ -1,4 +1,3 @@
-from django.shortcuts import render
 from rest_framework import status, viewsets
 from rest_framework.response import Response
 from rest_framework.views import APIView
@@ -21,7 +20,7 @@ class UserPlaylistViewSet(viewsets.ModelViewSet):
     serializer_class = UserPlaylistSerializer
 
 class TwitchStreamerSearchView(APIView):
-    def get(self, request, username: str):
+    def get(self, request, username: str | None = None):
         raw_username = username if username is not None else request.query_params.get("username", "")
         clean_username = raw_username.strip()
         if not clean_username:
