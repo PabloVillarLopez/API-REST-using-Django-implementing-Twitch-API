@@ -12,12 +12,26 @@ class TwitchUserViewSet(viewsets.ModelViewSet):
     serializer_class = TwitchUserSerializer
 
 class StreamerPreferenceViewSet(viewsets.ModelViewSet):
-    queryset = StreamerPreference.objects.all()
+    queryset = StreamerPreference.objects.select_related("user").all()
     serializer_class = StreamerPreferenceSerializer
 
+    def get_queryset(self):
+        queryset = super().get_queryset()
+        user_id = self.request.query_params.get("user_id")
+        if user_id:
+            queryset = queryset.filter(user_id=user_id)
+        return queryset
+
 class UserPlaylistViewSet(viewsets.ModelViewSet):
-    queryset = UserPlaylist.objects.all()
+    queryset = UserPlaylist.objects.select_related("user").all()
     serializer_class = UserPlaylistSerializer
+
+    def get_queryset(self):
+        queryset = super().get_queryset()
+        user_id = self.request.query_params.get("user_id")
+        if user_id:
+            queryset = queryset.filter(user_id=user_id)
+        return queryset
 
 class TwitchStreamerSearchView(APIView):
     def get(self, request, username: str | None = None):
