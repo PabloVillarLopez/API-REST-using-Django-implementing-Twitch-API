@@ -1,6 +1,7 @@
 from rest_framework import status, viewsets
 from rest_framework.response import Response
 from rest_framework.views import APIView
+from django.db import IntegrityError
 
 from .services.twitch_client import TwitchAPIError, search_streamer_in_twitch
 from .models import TwitchUser, StreamerPreference, UserPlaylist
@@ -21,6 +22,47 @@ class StreamerPreferenceViewSet(viewsets.ModelViewSet):
         if user_id:
             queryset = queryset.filter(user_id=user_id)
         return queryset
+
+    def create(self, request, *args, **kwargs):
+        serializer = self.get_serializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+
+        user = serializer.validated_data["user"]
+        streamer_name = serializer.validated_data["streamer_name"]
+        preference = serializer.validated_data["preference"]
+
+        try:
+            streamer = search_streamer_in_twitch(streamer_name)
+        except TwitchAPIError:
+            return Response(
+                {"detail": "Twitch API unavailable."},
+                status=status.HTTP_502_BAD_GATEWAY,
+            )
+
+        if not streamer:
+            return Response(
+                {"detail": "Streamer not found on Twitch."},
+                status=status.HTTP_404_NOT_FOUND,
+            )
+
+        try:
+            obj, created = StreamerPreference.objects.update_or_create(
+                user=user,
+                streamer_name=streamer["login"].lower(),
+                defaults={"preference": preference},
+            )
+        except IntegrityError:
+            return Response(
+                {"detail": "Database conflict while saving preference."},
+                status=status.HTTP_409_CONFLICT,
+            )
+
+        response = self.get_serializer(obj).data
+        response["message"] = "Preference saved successfully"
+        response["streamer"] = streamer["display_name"]
+        statusCode = status.HTTP_201_CREATED if created else status.HTTP_200_OK
+
+        return Response(response, statusCode)
 
 class UserPlaylistViewSet(viewsets.ModelViewSet):
     queryset = UserPlaylist.objects.select_related("user").all()

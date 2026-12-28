@@ -17,7 +17,7 @@ class TwitchTokenManager:
 
     def request_new_token(self):
         if not self.client_id or not self.client_secret:
-            raise ValueError("TWITCH_CLIENT_ID or TWITCH_CLIENT_SECRET is missing in .env")
+            raise ValueError("TWITCH_CLIENT_ID or TWITCH_CLIENT_SECRET is missing in environment variables.")
 
         response = requests.post(
             TOKEN_URL,
