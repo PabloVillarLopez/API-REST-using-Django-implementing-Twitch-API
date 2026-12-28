@@ -6,6 +6,13 @@ from django.db import IntegrityError
 from .services.twitch_client import TwitchAPIError, search_streamer_in_twitch
 from .models import TwitchUser, StreamerPreference, UserPlaylist
 from .serializers import TwitchUserSerializer, StreamerPreferenceSerializer, UserPlaylistSerializer
+from .services.streamers import (check_and_validate_playlist_streamers, parse_streamer_candidates)
+
+def twitch_unavailable_response():
+    return Response(
+        {"detail": "Twitch API unavailable."},
+        status=status.HTTP_502_BAD_GATEWAY,
+    )
 
 # Create your views here.
 class TwitchUserViewSet(viewsets.ModelViewSet):
@@ -34,10 +41,7 @@ class StreamerPreferenceViewSet(viewsets.ModelViewSet):
         try:
             streamer = search_streamer_in_twitch(streamer_name)
         except TwitchAPIError:
-            return Response(
-                {"detail": "Twitch API unavailable."},
-                status=status.HTTP_502_BAD_GATEWAY,
-            )
+            return twitch_unavailable_response()
 
         if not streamer:
             return Response(
@@ -80,11 +84,7 @@ class UserPlaylistViewSet(viewsets.ModelViewSet):
         serializer.is_valid(raise_exception=True)
 
         raw_streamers = serializer.validated_data["streamers"]
-        streamers_candidates = [
-            name.strip().lower()
-            for name in raw_streamers.split(",")
-            if name.strip()
-        ]
+        streamers_candidates = parse_streamer_candidates(raw_streamers)
 
         if not streamers_candidates:
             return Response(
@@ -92,22 +92,10 @@ class UserPlaylistViewSet(viewsets.ModelViewSet):
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
-        valid_streamers = []
-        display_names = []
-
         try:
-            for name in streamers_candidates:
-                streamer = search_streamer_in_twitch(name)
-                if streamer:
-                    valid_streamer = streamer["login"].lower()
-                    if valid_streamer not in valid_streamers:
-                        valid_streamers.append(valid_streamer)
-                        display_names.append(streamer["display_name"])
+            valid_streamers, display_names = check_and_validate_playlist_streamers(streamers_candidates)
         except TwitchAPIError:
-            return Response(
-                {"detail": "Twitch API unavailable."},
-                status=status.HTTP_502_BAD_GATEWAY,
-            )
+            return twitch_unavailable_response()
 
         if not valid_streamers:
             return Response(
@@ -141,11 +129,8 @@ class TwitchStreamerSearchView(APIView):
 
         try:
             streamer = search_streamer_in_twitch(clean_username)
-        except TwitchAPIError as err:
-            return Response(
-                {"detail": "Twitch API unavailable."},
-                status=status.HTTP_502_BAD_GATEWAY,
-            )
+        except TwitchAPIError:
+            return twitch_unavailable_response()
 
         if not streamer:
             return Response(
