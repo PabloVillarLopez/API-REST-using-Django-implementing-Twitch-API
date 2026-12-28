@@ -1,10 +1,7 @@
 import os
 import time
 import requests
-from dotenv import load_dotenv
 
-TWITCH_CLIENT_ID = os.getenv("TWITCH_CLIENT_ID")
-TWITCH_CLIENT_SECRET = os.getenv("TWITCH_CLIENT_SECRET")
 TOKEN_URL = "https://id.twitch.tv/oauth2/token"
 
 class TwitchTokenManager:
@@ -13,8 +10,8 @@ class TwitchTokenManager:
             client_id: str | None = None,
             client_secret: str | None = None,
         ):
-            self.client_id = client_id or TWITCH_CLIENT_ID
-            self.client_secret = client_secret or TWITCH_CLIENT_SECRET
+            self.client_id = client_id or os.getenv("TWITCH_CLIENT_ID")
+            self.client_secret = client_secret or os.getenv("TWITCH_CLIENT_SECRET")
             self.access_token: str | None = None
             self.expires_at: float = 0.0
 
@@ -39,7 +36,7 @@ class TwitchTokenManager:
         #We rest 30 seconds to renovate before it expires
         self.expires_at = time.time() + max(expires_in - 30, 0)
 
-    def get_token(self):
-        if not self.access_token or time.time() >= self.expires_at:
+    def get_token(self, *, force_refresh: bool = False):
+        if force_refresh or not self.access_token or time.time() >= self.expires_at:
             self.request_new_token()
         return self.access_token

@@ -6,10 +6,10 @@ HELIX_USERS_URL= "https://api.twitch.tv/helix/users"
 token_manager = TwitchTokenManager()
 
 class TwitchAPIError(Exception):
-    """Comunication error or invalid answer when consulting Twitch."""
+    """Communication error or invalid answer when consulting Twitch."""
 
 def request_twitch_users(username: str, *, force_refresh: bool = False):
-    token = token_manager.get_token()
+    token = token_manager.get_token(force_refresh=force_refresh)
     response = requests.get(
         HELIX_USERS_URL,
         params={"login": username},
