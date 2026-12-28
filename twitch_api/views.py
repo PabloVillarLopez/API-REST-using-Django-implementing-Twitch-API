@@ -75,6 +75,63 @@ class UserPlaylistViewSet(viewsets.ModelViewSet):
             queryset = queryset.filter(user_id=user_id)
         return queryset
 
+    def create(self, request, *args, **kwargs):
+        serializer = self.get_serializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+
+        raw_streamers = serializer.validated_data["streamers"]
+        streamers_candidates = [
+            name.strip().lower()
+            for name in raw_streamers.split(",")
+            if name.strip()
+        ]
+
+        if not streamers_candidates:
+            return Response(
+                {"detail": "Streamers list cannot be empty."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        valid_streamers = []
+        display_names = []
+
+        try:
+            for name in streamers_candidates:
+                streamer = search_streamer_in_twitch(name)
+                if streamer:
+                    valid_streamer = streamer["login"].lower()
+                    if valid_streamer not in valid_streamers:
+                        valid_streamers.append(valid_streamer)
+                        display_names.append(streamer["display_name"])
+        except TwitchAPIError:
+            return Response(
+                {"detail": "Twitch API unavailable."},
+                status=status.HTTP_502_BAD_GATEWAY,
+            )
+
+        if not valid_streamers:
+            return Response(
+                {"detail": "None of the provided streamers were found on Twitch."},
+                status=status.HTTP_404_NOT_FOUND,
+            )
+
+        try:
+            playlist = UserPlaylist.objects.create(
+                user = serializer.validated_data["user"],
+                playlist_name = serializer.validated_data["playlist_name"],
+                streamers =",".join(valid_streamers),
+            )
+        except IntegrityError:
+            return Response(
+                {"detail": "Database conflict while creating playlist."},
+                status=status.HTTP_409_CONFLICT,
+            )
+
+        data = self.get_serializer(playlist).data
+        data["message"] = "Playlist created successfully"
+        data["streamers_display"] = display_names
+        return Response(data, status=status.HTTP_201_CREATED)
+
 class TwitchStreamerSearchView(APIView):
     def get(self, request, username: str | None = None):
         raw_username = username if username is not None else request.query_params.get("username", "")
@@ -86,7 +143,7 @@ class TwitchStreamerSearchView(APIView):
             streamer = search_streamer_in_twitch(clean_username)
         except TwitchAPIError as err:
             return Response(
-                {"detail": f"Twitch API error: {err}"},
+                {"detail": "Twitch API unavailable."},
                 status=status.HTTP_502_BAD_GATEWAY,
             )
 
