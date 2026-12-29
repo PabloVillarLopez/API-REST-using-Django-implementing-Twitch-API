@@ -63,3 +63,99 @@ class TwitchUserViewSetTests(APITestCase):
 
         delete_res = self.client.delete(reverse("user-detail", args=[user_id]))
         self.assertEqual(delete_res.status_code, status.HTTP_204_NO_CONTENT)
+
+class StreamerPreferenceViewSetTests(APITestCase):
+    def setUp(self):
+        self.user = TwitchUser.objects.create(username="pablo")
+        self.other_user = TwitchUser.objects.create(username="alice")
+        self.url = reverse("streamer-preferences-list")
+
+    @patch("twitch_api.views.search_streamer_in_twitch")
+    def test_create_and_upser_preference(self, mock_search):
+        mock_search.return_value = {"login": "Ibai", "display_name": "ibai"}
+
+        first = self.client.post(
+            self.url,
+            {
+                "user": self.user.id,
+                "streamer_name": "ibai",
+                "preference": VALID_PREFERENCE,
+            },
+            format="json",
+        )
+        self.assertEqual(first.status_code, status.HTTP_201_CREATED)
+        self.assertEqual(first.data["streamer"], "ibai")
+        self.assertEqual(StreamerPreference.objects.count(), 1)
+
+        second = self.client.post(
+            self.url,
+            {
+                "user": self.user.id,
+                "streamer_name": "IBAI",
+                "preference": UPDATED_PREFERENCE,
+            },
+            format="json",
+        )
+        self.assertEqual(second.status_code, status.HTTP_200_OK)
+        self.assertEqual(StreamerPreference.objects.count(), 1)
+        pref = StreamerPreference.objects.get(user=self.user, streamer_name="ibai")
+        self.assertEqual(pref.preference, UPDATED_PREFERENCE)
+
+    @patch("twitch_api.views.search_streamer_in_twitch", return_value=None)
+    def test_streamer_not_found_returns_404(self, mock_search):
+        result = self.client.post(
+            self.url,
+            {
+                "user": self.user.id,
+                "streamer_name": "doesnotexist_xyz",
+                "preference": VALID_PREFERENCE,
+            },
+            format="json",
+        )
+        self.assertEqual(result.status_code, status.HTTP_404_NOT_FOUND)
+        self.assertEqual(StreamerPreference.objects.count(), 0)
+
+    @patch("twitch_api.views.search_streamer_in_twitch", side_effect=TwitchAPIError("down"),)
+    def test_twitch_unavailable_returns_502(self, mock_search):
+        result = self.client.post(
+            self.url,
+            {
+                "user": self.user.id,
+                "streamer_name": "ibai",
+                "preference": VALID_PREFERENCE,
+            },
+            format="json",
+        )
+        self.assertEqual(result.status_code, status.HTTP_502_BAD_GATEWAY)
+        self.assertEqual(result.data, {"detail": "Twitch API unavailable."})
+
+    @patch("twitch_api.views.search_streamer_in_twitch")
+    @patch("twitch_api.views.StreamerPreference.objects.update_or_create")
+    def test_integrity_error_returns_409(self, mock_upsert, mock_search):
+        mock_search.return_value = {"login": "ibai", "display_name": "ibai"}
+        mock_upsert.side_effect = IntegrityError("conflict")
+
+        result = self.client.post(
+            self.url,
+            {
+                "user": self.user.id,
+                "streamer_name": "ibai",
+                "preference": VALID_PREFERENCE,
+            },
+            format="json",
+        )
+        self.assertEqual(result.status_code, status.HTTP_409_CONFLICT)
+
+    def test_filter_by_user_id(self):
+        StreamerPreference.objects.create(
+            user=self.user, streamer_name="ibai", preferemce=VALID_PREFERENCE
+        )
+
+        StreamerPreference.objects.create(
+            user=self.other_user, streamer_name="auronplay", preference=VALID_PREFERENCE
+        )
+
+        result = self.client.get(self.url, {"user_id": self.user.id})
+        self.assertEqual(result.status_code, status.HTTP_200_OK)
+        self.assertEqual(len(result.data), 1)
+        self.assertEqual(result.data[0]["user"], self.user.id)
