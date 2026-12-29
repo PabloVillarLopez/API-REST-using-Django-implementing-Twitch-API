@@ -8,7 +8,7 @@ class TwitchUserSerializer(serializers.ModelSerializer):
         read_only_fields = ["id"]
 
     def validate_name(self, value: str):
-        clean_name = value.strip().lower()
+        clean_name = value.strip()
         if not clean_name:
             raise serializers.ValidationError("The username can not be empty.")
         return clean_name
