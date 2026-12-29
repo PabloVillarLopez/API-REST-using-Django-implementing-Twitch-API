@@ -37,7 +37,7 @@ class StreamerServiceTests(TestCase):
         self.assertEqual(displays, ["ibai", "auronplay"])
 
     @patch("twitch_api.services.streamers.search_streamer_in_twitch", side_effect=TwitchAPIError("boom"))
-    def test_validate_playlist_streamers_propagates_twitch_api_error(self, mock_search):
+    def test_validate_playlist_streamers_propagates_twitch_api_error(self, _mock_search):
         with self.assertRaises(TwitchAPIError):
             check_and_validate_playlist_streamers(["ibai"])
 
@@ -102,7 +102,7 @@ class StreamerPreferenceViewSetTests(APITestCase):
         self.assertEqual(pref.preference, UPDATED_PREFERENCE)
 
     @patch("twitch_api.views.search_streamer_in_twitch", return_value=None)
-    def test_streamer_not_found_returns_404(self, mock_search):
+    def test_streamer_not_found_returns_404(self, _mock_search):
         result = self.client.post(
             self.url,
             {
@@ -116,7 +116,7 @@ class StreamerPreferenceViewSetTests(APITestCase):
         self.assertEqual(StreamerPreference.objects.count(), 0)
 
     @patch("twitch_api.views.search_streamer_in_twitch", side_effect=TwitchAPIError("down"),)
-    def test_twitch_unavailable_returns_502(self, mock_search):
+    def test_twitch_unavailable_returns_502(self, _mock_search):
         result = self.client.post(
             self.url,
             {
@@ -201,7 +201,7 @@ class UserPlaylistViewSetTests(APITestCase):
         self.assertEqual(result.data["streamers_display"], ["ibai"])
 
     @patch("twitch_api.services.streamers.search_streamer_in_twitch", return_value=None)
-    def test_all_streamers_missing_returns_404(self, mock_search):
+    def test_all_streamers_missing_returns_404(self, _mock_search):
         result = self.client.post(
             self.url,
             {
@@ -215,7 +215,7 @@ class UserPlaylistViewSetTests(APITestCase):
         self.assertEqual(UserPlaylist.objects.count(), 0)
 
     @patch("twitch_api.services.streamers.search_streamer_in_twitch", side_effect=TwitchAPIError("down"))
-    def test_playlist_twitch_unavailable_returns_502(self, mock_search):
+    def test_playlist_twitch_unavailable_returns_502(self, _mock_search):
         result = self.client.post(
             self.url,
             {
@@ -241,3 +241,32 @@ class UserPlaylistViewSetTests(APITestCase):
         self.assertEqual(result.status_code, status.HTTP_200_OK)
         self.assertEqual(len(result.data), 1)
         self.assertEqual(result.data[0]["playlist_name"], "Mine")
+
+class TwitchStreamerSearchViewTests(APITestCase):
+    def test_missing_username_returns_400(self):
+        result = self.client.get(reverse("twitch-search"))
+        self.assertEqual(result.status_code, status.HTTP_400_BAD_REQUEST)
+
+    @patch("twitch_api.views.search_streamer_in_twitch")
+    def test_search_by_query_and_path(self, mock_search):
+        payload = {"login": "ibai", "display_name": "ibai"}
+        mock_search.return_value = payload
+
+        query_result = self.client.get(reverse("twitch-search"), {"username": "ibai"})
+        path_result = self.client.get(reverse("twitch-streamer-detail", args=["ibai"]))
+
+        self.assertEqual(query_result.status_code, status.HTTP_200_OK)
+        self.assertEqual(query_result.data, payload)
+        self.assertEqual(path_result.status_code, status.HTTP_200_OK)
+        self.assertEqual(path_result.data, payload)
+
+    @patch("twitch_api.views.search_streamer_in_twitch", return_value=None)
+    def test_search_not_found_returns_404(self, mock_search):
+        result = self.client.get(reverse("twitch-streamer-detail", args=["ghost"]))
+        self.assertEqual(result.status_code, status.HTTP_404_NOT_FOUND)
+
+    @patch("twitch_api.views.search_streamer_in_twitch", side_effect=TwitchAPIError("down"))
+    def test_search_twitch_unavailable_returns_502(self, _mock_search):
+        result = self.client.get(reverse("twitch-search"), {"username": "ibai"})
+        self.assertEqual(result.status_code, status.HTTP_502_BAD_GATEWAY)
+        self.assertEqual(result.data, {"detail": "Twitch API unavailable."})
