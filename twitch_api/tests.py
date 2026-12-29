@@ -40,3 +40,26 @@ class StreamerServiceTests(TestCase):
     def test_validate_playlist_streamers_propagates_twitch_api_error(self, mock_search):
         with self.assertRaises(TwitchAPIError):
             check_and_validate_playlist_streamers(["ibai"])
+
+class TwitchUserViewSetTests(APITestCase):
+    def test_crud_flow(self):
+        list_url = reverse("user-list")
+
+        create_res = self.client.post(list_url, {"username": "demo_user"}, format="json")
+        self.assertEqual(create_res.status_code, status.HTTP_201_CREATED)
+        user_id = create_res.data["id"]
+
+        get_res = self.client.get(reverse("user-detail", args=[user_id]))
+        self.assertEqual(get_res.status_code, status.HTTP_200_OK)
+        self.assertEqual(get_res.data["username"], "demo_user")
+
+        patch_res = self.client.patch(
+            reverse("user-detail", args=[user_id]),
+            {"username": "demo_updated"},
+            format="json",
+        )
+        self.assertEqual(patch_res.status_code, status.HTTP_200_OK)
+        self.assertEqual(patch_res.data["username"], "demo_updated")
+
+        delete_res = self.client.delete(reverse("user-detail", args=[user_id]))
+        self.assertEqual(delete_res.status_code, status.HTTP_204_NO_CONTENT)
