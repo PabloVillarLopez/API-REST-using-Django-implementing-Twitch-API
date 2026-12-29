@@ -261,8 +261,13 @@ class TwitchStreamerSearchViewTests(APITestCase):
         self.assertEqual(path_result.data, payload)
 
     @patch("twitch_api.views.search_streamer_in_twitch", return_value=None)
-    def test_search_not_found_returns_404(self, mock_search):
+    def test_search_not_found_by_path_returns_404(self, _mock_search):
         result = self.client.get(reverse("twitch-streamer-detail", args=["ghost"]))
+        self.assertEqual(result.status_code, status.HTTP_404_NOT_FOUND)
+
+    @patch("twitch_api.views.search_streamer_in_twitch", return_value=None)
+    def test_search_not_found_by_query_returns_404(self, _mock_search):
+        result = self.client.get(reverse("twitch-search"), {"username": "ghost"})
         self.assertEqual(result.status_code, status.HTTP_404_NOT_FOUND)
 
     @patch("twitch_api.views.search_streamer_in_twitch", side_effect=TwitchAPIError("down"))
