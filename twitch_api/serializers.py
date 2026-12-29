@@ -18,6 +18,7 @@ class StreamerPreferenceSerializer(serializers.ModelSerializer):
         model = StreamerPreference
         fields = ["id", "user", "streamer_name", "preference"]
         read_only_fields = ["id"]
+        validators = []
 
     def validate_streamer_name(self, value: str):
         clean_streamer_name = value.strip().lower()
