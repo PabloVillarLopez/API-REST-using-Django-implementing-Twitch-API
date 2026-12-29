@@ -71,7 +71,7 @@ class StreamerPreferenceViewSetTests(APITestCase):
         self.url = reverse("streamer-preferences-list")
 
     @patch("twitch_api.views.search_streamer_in_twitch")
-    def test_create_and_upser_preference(self, mock_search):
+    def test_create_and_upsert_preference(self, mock_search):
         mock_search.return_value = {"login": "Ibai", "display_name": "ibai"}
 
         first = self.client.post(
@@ -148,7 +148,7 @@ class StreamerPreferenceViewSetTests(APITestCase):
 
     def test_filter_by_user_id(self):
         StreamerPreference.objects.create(
-            user=self.user, streamer_name="ibai", preferemce=VALID_PREFERENCE
+            user=self.user, streamer_name="ibai", preference=VALID_PREFERENCE
         )
 
         StreamerPreference.objects.create(
@@ -159,3 +159,85 @@ class StreamerPreferenceViewSetTests(APITestCase):
         self.assertEqual(result.status_code, status.HTTP_200_OK)
         self.assertEqual(len(result.data), 1)
         self.assertEqual(result.data[0]["user"], self.user.id)
+
+class UserPlaylistViewSetTests(APITestCase):
+    def setUp(self):
+        self.user = TwitchUser.objects.create(username="pablo")
+        self.other_user = TwitchUser.objects.create(username="alice")
+        self.url = reverse("user-playlist-list")
+
+    def test_empty_streamers_returns_400(self):
+        result = self.client.post(
+            self.url,
+            {
+                "user": self.user.id,
+                "playlist_name": "Empty",
+                "streamers": " ,   ",
+            },
+            format="json",
+        )
+        self.assertEqual(result.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertEqual(result.data, {"detail": "Streamers list cannot be empty."})
+
+    @patch("twitch_api.services.streamers.search_streamer_in_twitch")
+    def test_create_playlist_deduplicates_and_filters_missing(self, mock_search):
+        mock_search.side_effect = [
+            {"login": "Ibai", "display_name": "ibai"},
+            {"login": "Ibai", "display_name": "ibai"},
+            None,
+        ]
+        
+        result = self.client.post(
+            self.url,
+            {
+                "user": self.user.id,
+                "playlist_name": "Main",
+                "streamers": " ibai, IBAI, ghost ",
+            },
+            format="json",
+        )
+        self.assertEqual(result.status_code, status.HTTP_201_CREATED)
+        self.assertEqual(result.data["streamers"], "ibai")
+        self.assertEqual(result.data["streamers_display"], ["ibai"])
+
+    @patch("twitch_api.services.streamers.search_streamer_in_twitch", return_value=None)
+    def test_all_streamers_missing_returns_404(self, mock_search):
+        result = self.client.post(
+            self.url,
+            {
+                "user": self.user.id,
+                "playlist_name": "Ghost",
+                "streamers": "ghost1,ghost2",
+            },
+            format="json",
+        )
+        self.assertEqual(result.status_code, status.HTTP_404_NOT_FOUND)
+        self.assertEqual(UserPlaylist.objects.count(), 0)
+
+    @patch("twitch_api.services.streamers.search_streamer_in_twitch", side_effect=TwitchAPIError("down"))
+    def test_playlist_twitch_unavailable_returns_502(self, mock_search):
+        result = self.client.post(
+            self.url,
+            {
+                "user": self.user.id,
+                "playlist_name": "Down",
+                "streamers": "ibai",
+            },
+            format="json",
+        )
+        self.assertEqual(result.status_code, status.HTTP_502_BAD_GATEWAY)
+        self.assertEqual(result.data, {"detail": "Twitch API unavailable."})
+
+    def test_filter_by_user_id(self):
+        UserPlaylist.objects.create(
+            user=self.user, playlist_name="Mine", streamers="ibai"
+        )
+
+        UserPlaylist.objects.create(
+            user=self.other_user, playlist_name="Theirs", streamers="auronplay"
+        )
+
+        result = self.client.get(self.url, {"user_id": self.user.id})
+        self.assertEqual(result.status_code, status.HTTP_200_OK)
+        self.assertEqual(len(result.data), 1)
+        self.assertEqual(result.data[0]["playlist_name"], "Mine")
