@@ -45,29 +45,29 @@ class TwitchUserViewSetTests(APITestCase):
     def test_crud_flow(self):
         list_url = reverse("user-list")
 
-        create_res = self.client.post(list_url, {"username": "demo_user"}, format="json")
+        create_res = self.client.post(list_url, {"name": "demo_user", "followed_streamers": "ibai"}, format="json")
         self.assertEqual(create_res.status_code, status.HTTP_201_CREATED)
         user_id = create_res.data["id"]
 
         get_res = self.client.get(reverse("user-detail", args=[user_id]))
         self.assertEqual(get_res.status_code, status.HTTP_200_OK)
-        self.assertEqual(get_res.data["username"], "demo_user")
+        self.assertEqual(get_res.data["name"], "demo_user")
 
         patch_res = self.client.patch(
             reverse("user-detail", args=[user_id]),
-            {"username": "demo_updated"},
+            {"name": "demo_updated"},
             format="json",
         )
         self.assertEqual(patch_res.status_code, status.HTTP_200_OK)
-        self.assertEqual(patch_res.data["username"], "demo_updated")
+        self.assertEqual(patch_res.data["name"], "demo_updated")
 
         delete_res = self.client.delete(reverse("user-detail", args=[user_id]))
         self.assertEqual(delete_res.status_code, status.HTTP_204_NO_CONTENT)
 
 class StreamerPreferenceViewSetTests(APITestCase):
     def setUp(self):
-        self.user = TwitchUser.objects.create(username="pablo")
-        self.other_user = TwitchUser.objects.create(username="alice")
+        self.user = TwitchUser.objects.create(name="pablo")
+        self.other_user = TwitchUser.objects.create(name="alice")
         self.url = reverse("streamer-preferences-list")
 
     @patch("twitch_api.views.search_streamer_in_twitch")
@@ -162,8 +162,8 @@ class StreamerPreferenceViewSetTests(APITestCase):
 
 class UserPlaylistViewSetTests(APITestCase):
     def setUp(self):
-        self.user = TwitchUser.objects.create(username="pablo")
-        self.other_user = TwitchUser.objects.create(username="alice")
+        self.user = TwitchUser.objects.create(name="pablo")
+        self.other_user = TwitchUser.objects.create(name="alice")
         self.url = reverse("user-playlist-list")
 
     def test_empty_streamers_returns_400(self):
